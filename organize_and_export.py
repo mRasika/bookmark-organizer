@@ -9,6 +9,15 @@ import json
 import time
 from urllib.parse import urlparse, parse_qsl, urlunparse, urlencode
 
+def escape_text(value):
+    """Mirror of escapeHtml() in app.js - keep the two in sync."""
+    if not value:
+        return ""
+    return (value.replace('&', '&amp;')
+                 .replace('<', '&lt;')
+                 .replace('>', '&gt;')
+                 .replace('"', '&quot;'))
+
 def normalize_url(url):
     if not url:
         return ""
@@ -78,13 +87,13 @@ def clean_and_export():
     total_unique = len(unique_bookmarks)
     dupes_removed = total_initial - total_unique
 
-    # 2. Group by Category
+    # 2. Group by Category > Sub-category (the 'folder' field). Without the
+    #    inner level the folder is dropped and a re-import loses it.
     categories = {}
     for bm in unique_bookmarks:
-        cat = bm.get('category', 'General & Uncategorized')
-        if cat not in categories:
-            categories[cat] = []
-        categories[cat].append(bm)
+        cat = bm.get('category') or 'General & Uncategorized'
+        sub = bm.get('folder') or 'Uncategorized'
+        categories.setdefault(cat, {}).setdefault(sub, []).append(bm)
 
     # 3. Generate Standard Netscape Bookmark HTML File
     timestamp = int(time.time())
@@ -99,15 +108,18 @@ def clean_and_export():
     <DL><p>
 """
 
-    for cat_name, b_list in sorted(categories.items()):
-        html_out += f'        <DT><H3>{cat_name}</H3>\n        <DL><p>\n'
-        for bm in b_list:
-            title = bm['title'].replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;').replace('"', '&quot;')
-            url = bm['url'].replace('&', '&amp;').replace('"', '&quot;')
-            add_date = f' ADD_DATE="{bm["add_date"]}"' if bm.get('add_date') else ''
-            icon = f' ICON="{bm["icon"]}"' if bm.get('icon') else ''
-            
-            html_out += f'            <DT><A HREF="{url}"{add_date}{icon}>{title}</A>\n'
+    for cat_name, sub_groups in sorted(categories.items()):
+        html_out += f'        <DT><H3>{escape_text(cat_name)}</H3>\n        <DL><p>\n'
+        for sub_name, b_list in sorted(sub_groups.items()):
+            html_out += f'            <DT><H3>{escape_text(sub_name)}</H3>\n            <DL><p>\n'
+            for bm in b_list:
+                title = escape_text(bm['title'])
+                url = bm['url'].replace('&', '&amp;').replace('"', '&quot;')
+                add_date = f' ADD_DATE="{bm["add_date"]}"' if bm.get('add_date') else ''
+                icon = f' ICON="{bm["icon"]}"' if bm.get('icon') else ''
+
+                html_out += f'                <DT><A HREF="{url}"{add_date}{icon}>{title}</A>\n'
+            html_out += '            </DL><p>\n'
         html_out += '        </DL><p>\n'
 
     html_out += '    </DL><p>\n</DL><p>\n'

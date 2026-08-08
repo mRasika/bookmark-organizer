@@ -9,6 +9,7 @@ let currentPage = 1;
 const ITEMS_PER_PAGE = 48;
 
 let currentCategory = 'ALL';
+let currentSubCategory = 'ALL';
 let currentDomain = 'ALL';
 let showOnlyDuplicates = false;
 let showOnlyDead = false;
@@ -93,6 +94,7 @@ const editTitle = document.getElementById('editTitle');
 const editUrl = document.getElementById('editUrl');
 const editCategory = document.getElementById('editCategory');
 const editFolder = document.getElementById('editFolder');
+const folderOptions = document.getElementById('folderOptions');
 const closeModalBtn = document.getElementById('closeModalBtn');
 const cancelModalBtn = document.getElementById('cancelModalBtn');
 
@@ -299,15 +301,58 @@ function renderSidebarCategories() {
 
   const categoryKeys = Object.keys(counts).filter(k => k !== 'ALL').sort();
   categoryKeys.forEach(cat => {
+    const isActiveCat = currentCategory === cat && !showOnlyDuplicates && !showOnlyDead;
+
     html += `
-      <li class="category-item ${currentCategory === cat && !showOnlyDuplicates && !showOnlyDead ? 'active' : ''}" data-cat="${cat}">
+      <li class="category-item ${isActiveCat ? 'active' : ''}" data-cat="${cat}">
         <span>${cat}</span>
         <span class="count-chip">${counts[cat]}</span>
       </li>
     `;
+
+    // Only the active category reveals its sub-categories, so the sidebar
+    // never renders a full tree (some categories have 400+ sub-categories).
+    if (isActiveCat) {
+      html += renderSubCategoryItems(cat, counts[cat]);
+    }
   });
 
   categoryList.innerHTML = html;
+}
+
+// RENDER SUB-CATEGORY ITEMS (the `folder` field) for one category
+function renderSubCategoryItems(cat, catTotal) {
+  const subCounts = {};
+  allBookmarks.forEach(b => {
+    if (b.category !== cat || !b.folder) return;
+    subCounts[b.folder] = (subCounts[b.folder] || 0) + 1;
+  });
+
+  // Sorted by count desc: with a long tail of single-bookmark folders,
+  // alphabetical order would bury the ones that actually matter.
+  const sorted = Object.entries(subCounts).sort((a, b) => b[1] - a[1]);
+  if (sorted.length === 0) return '';
+
+  let html = `<li class="subcategory-list-wrap"><ul class="subcategory-list">`;
+
+  html += `
+    <li class="subcategory-item ${currentSubCategory === 'ALL' ? 'active' : ''}" data-sub="ALL">
+      <span>All in ${escapeHtml(cat)}</span>
+      <span class="count-chip">${catTotal}</span>
+    </li>
+  `;
+
+  sorted.forEach(([sub, count]) => {
+    html += `
+      <li class="subcategory-item ${currentSubCategory === sub ? 'active' : ''}" data-sub="${escapeHtml(sub)}" title="${escapeHtml(sub)}">
+        <span>${escapeHtml(sub)}</span>
+        <span class="count-chip">${count}</span>
+      </li>
+    `;
+  });
+
+  html += `</ul></li>`;
+  return html;
 }
 
 // RENDER SIDEBAR TOP DOMAINS
@@ -357,9 +402,10 @@ function applyFilters() {
     if (showOnlyDead && !b.is_dead) return false;
 
     const matchesCategory = currentCategory === 'ALL' || b.category === currentCategory;
+    const matchesSubCategory = currentSubCategory === 'ALL' || b.folder === currentSubCategory;
     const matchesDomain = currentDomain === 'ALL' || b.domain === currentDomain;
 
-    return matchesSearch && matchesCategory && matchesDomain;
+    return matchesSearch && matchesCategory && matchesSubCategory && matchesDomain;
   });
 
   if (currentSort === 'title-asc') {
@@ -370,6 +416,8 @@ function applyFilters() {
     filteredBookmarks.sort((a, b) => a.domain.localeCompare(b.domain));
   } else if (currentSort === 'category') {
     filteredBookmarks.sort((a, b) => a.category.localeCompare(b.category));
+  } else if (currentSort === 'subcategory') {
+    filteredBookmarks.sort((a, b) => (a.folder || '').localeCompare(b.folder || ''));
   }
 
   currentPage = 1;
@@ -385,6 +433,7 @@ function updateFilterBadges() {
   if (showOnlyDuplicates) activeFilters.push(isAdvancedDedupe ? 'Normalized Duplicates' : 'Exact Duplicates');
   if (showOnlyDead) activeFilters.push('Dead / Offline URLs');
   if (currentCategory !== 'ALL') activeFilters.push(`Category: ${currentCategory}`);
+  if (currentSubCategory !== 'ALL') activeFilters.push(`Sub-category: ${currentSubCategory}`);
   if (currentDomain !== 'ALL') activeFilters.push(`Domain: ${currentDomain}`);
   if (searchInput.value.trim()) activeFilters.push(`Search: "${searchInput.value.trim()}"`);
 
@@ -455,7 +504,7 @@ function createBookmarkCard(b) {
       <div class="card-footer">
         <span class="folder-path" title="${escapeHtml(b.folder)}">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
-          ${escapeHtml(b.folder.length > 25 ? b.folder.substring(0, 22) + '...' : b.folder)}
+          ${escapeHtml((b.folder || '').length > 25 ? b.folder.substring(0, 22) + '...' : b.folder)}
         </span>
         <div class="card-actions">
           <button class="action-icon-btn copy-btn" data-url="${escapeHtml(b.url)}" title="Copy URL">
@@ -793,11 +842,15 @@ function exportCleanHTML() {
     return;
   }
 
+  // Two levels: category > sub-category. Without the inner level the folder
+  // field is dropped, so an export/re-import round-trip loses it.
   const grouped = {};
   allBookmarks.forEach(b => {
     const cat = b.category || 'General & Uncategorized';
-    if (!grouped[cat]) grouped[cat] = [];
-    grouped[cat].push(b);
+    const sub = b.folder || 'Uncategorized';
+    if (!grouped[cat]) grouped[cat] = {};
+    if (!grouped[cat][sub]) grouped[cat][sub] = [];
+    grouped[cat][sub].push(b);
   });
 
   let htmlContent = `<!DOCTYPE NETSCAPE-Bookmark-file-1>
@@ -810,13 +863,17 @@ function exportCleanHTML() {
     <DL><p>
 `;
 
-  for (const [cat, bookmarks] of Object.entries(grouped)) {
+  for (const [cat, subGroups] of Object.entries(grouped)) {
     htmlContent += `        <DT><H3>${escapeHtml(cat)}</H3>\n        <DL><p>\n`;
-    bookmarks.forEach(b => {
-      const addDateAttr = b.add_date ? ` ADD_DATE="${b.add_date}"` : '';
-      const iconAttr = b.icon ? ` ICON="${b.icon}"` : '';
-      htmlContent += `            <DT><A HREF="${escapeHtml(b.url)}"${addDateAttr}${iconAttr}>${escapeHtml(b.title)}</A>\n`;
-    });
+    for (const [sub, bookmarks] of Object.entries(subGroups)) {
+      htmlContent += `            <DT><H3>${escapeHtml(sub)}</H3>\n            <DL><p>\n`;
+      bookmarks.forEach(b => {
+        const addDateAttr = b.add_date ? ` ADD_DATE="${b.add_date}"` : '';
+        const iconAttr = b.icon ? ` ICON="${b.icon}"` : '';
+        htmlContent += `                <DT><A HREF="${escapeHtml(b.url)}"${addDateAttr}${iconAttr}>${escapeHtml(b.title)}</A>\n`;
+      });
+      htmlContent += `            </DL><p>\n`;
+    }
     htmlContent += `        </DL><p>\n`;
   }
 
@@ -882,6 +939,7 @@ function parseUploadedHTML(html) {
 
   allBookmarks = newBookmarks;
   currentCategory = 'ALL';
+  currentSubCategory = 'ALL';
   currentDomain = 'ALL';
   showOnlyDuplicates = false;
   showOnlyDead = false;
@@ -911,8 +969,22 @@ function setupEventListeners() {
   });
 
   categoryList.addEventListener('click', e => {
+    // Sub-category items are checked first: they live inside the same <ul>,
+    // so a category click must not swallow them.
+    const subItem = e.target.closest('.subcategory-item');
+    if (subItem) {
+      currentSubCategory = subItem.dataset.sub;
+      renderSidebarCategories();
+      applyFilters();
+      return;
+    }
+
     const item = e.target.closest('.category-item');
     if (!item) return;
+
+    // Switching category always clears the sub-filter, otherwise a stale
+    // folder name from the previous category would filter everything out.
+    currentSubCategory = 'ALL';
 
     const cat = item.dataset.cat;
     if (cat === 'DUPES') {
@@ -944,6 +1016,7 @@ function setupEventListeners() {
     showOnlyDuplicates = true;
     showOnlyDead = false;
     currentCategory = 'ALL';
+    currentSubCategory = 'ALL';
     renderSidebarCategories();
     applyFilters();
   });
@@ -952,6 +1025,7 @@ function setupEventListeners() {
     showOnlyDead = true;
     showOnlyDuplicates = false;
     currentCategory = 'ALL';
+    currentSubCategory = 'ALL';
     renderSidebarCategories();
     applyFilters();
   });
@@ -1206,7 +1280,17 @@ function openEditModal(id) {
   editCategory.value = bm.category;
   editFolder.value = bm.folder;
 
+  refreshFolderOptions();
+
   editModal.style.display = 'flex';
+}
+
+// Rebuilt on every open so sub-categories created since the last edit show up.
+function refreshFolderOptions() {
+  const names = [...new Set(allBookmarks.map(b => b.folder).filter(Boolean))].sort();
+  folderOptions.innerHTML = names
+    .map(name => `<option value="${escapeHtml(name)}"></option>`)
+    .join('');
 }
 
 function closeEditModal() {
