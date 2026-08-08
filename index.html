@@ -211,6 +211,7 @@
                 <option value="title-desc">Title (Z &rarr; A)</option>
                 <option value="domain">Domain Name</option>
                 <option value="category">Category</option>
+                <option value="subcategory">Sub-category</option>
               </select>
             </div>
 
@@ -296,8 +297,9 @@
           </select>
         </div>
         <div class="form-group">
-          <label for="editFolder">Folder Name</label>
-          <input type="text" id="editFolder">
+          <label for="editFolder">Sub-category</label>
+          <input type="text" id="editFolder" list="folderOptions" placeholder="Type a new one, or pick an existing sub-category" autocomplete="off">
+          <datalist id="folderOptions"></datalist>
         </div>
         <div class="modal-footer">
           <button type="button" id="cancelModalBtn" class="btn btn-secondary">Cancel</button>
