@@ -301,6 +301,10 @@ body {
   transition: var(--transition-smooth);
 }
 
+.metric-card.has-tag {
+  padding-top: 1.75rem;
+}
+
 .metric-card:hover {
   transform: translateY(-3px);
   border-color: var(--border-highlight);
@@ -332,6 +336,10 @@ body {
   flex-direction: column;
 }
 
+.metric-card.has-tag .metric-info {
+  padding-right: 5.5rem;
+}
+
 .metric-label {
   font-size: 0.8rem;
   color: var(--text-muted);
@@ -349,14 +357,15 @@ body {
 
 .metric-action-tag {
   position: absolute;
-  right: 1rem;
-  top: 1rem;
+  right: 0.85rem;
+  top: 0.6rem;
   font-size: 0.68rem;
   color: #fbbf24;
   background: rgba(245, 158, 11, 0.1);
   padding: 0.1rem 0.4rem;
   border-radius: 4px;
   text-transform: uppercase;
+  white-space: nowrap;
 }
 
 .metric-action-tag.red {

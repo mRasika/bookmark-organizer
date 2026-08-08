@@ -18,7 +18,7 @@ Personal tool for cleaning up a real browser bookmark export (~1,832 entries, mo
 
 ## Running it
 
-- **Web app**: open `index.html` in a browser (works via `file://`, though dead-link scanning is less reliable there due to CORS — see below).
+- **Web app**: open `index.html` in a browser (works via `file://`, though dead-link scanning is less reliable there due to CORS — see below). **Note:** the initial `fetch('bookmarks_data.json')` in `loadInitialData()` also fails under `file://` in most browsers (blocked by same-origin/CORS restrictions on local-file fetches), not just dead-link scanning — the whole dashboard (metrics, sidebar, grid) then stays at its empty/placeholder state and a toast prompts to use "Import HTML" instead. Serve the folder over HTTP (e.g. `python -m http.server`) to test the JSON-load path.
 - **Python scripts**: `python parse_bookmarks.py`, etc. Run with plain `python3`, stdlib only, no dependencies to install.
   - ⚠️ **Fix hardcoded paths before running.** All three scripts currently point to `d:\Projects\antigravity\Bookmark Organizer\...` instead of this folder. Update the path constants at the top of each script to this project's actual location first, or they'll fail to find the files (or write to the wrong place).
 
