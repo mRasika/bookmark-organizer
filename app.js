@@ -203,6 +203,7 @@ function computeDuplicates() {
 document.addEventListener('DOMContentLoaded', () => {
   loadInitialData();
   setupEventListeners();
+  loadCustomCategories();
 });
 
 async function loadInitialData() {
@@ -1130,6 +1131,68 @@ function setupEventListeners() {
   closeModalBtn.addEventListener('click', closeEditModal);
   cancelModalBtn.addEventListener('click', closeEditModal);
   editForm.addEventListener('submit', saveBookmarkEdit);
+
+  editCategory.addEventListener('change', () => {
+    if (editCategory.value !== '__add_new__') return;
+    const name = prompt('New category name:');
+    if (!name || !name.trim()) {
+      editCategory.value = '';
+      return;
+    }
+    addCustomCategory(name.trim());
+  });
+}
+
+// CUSTOM CATEGORIES (persisted in localStorage)
+const CUSTOM_CATEGORIES_KEY = 'bookmarkiq_custom_categories';
+
+function loadCustomCategories() {
+  let names = [];
+  try {
+    names = JSON.parse(localStorage.getItem(CUSTOM_CATEGORIES_KEY)) || [];
+  } catch (e) {
+    names = [];
+  }
+  names.forEach(name => insertCategoryOption(name));
+}
+
+function insertCategoryOption(name) {
+  const exists = Array.from(editCategory.options).some(
+    opt => opt.value.toLowerCase() === name.toLowerCase()
+  );
+  if (exists) return;
+
+  const option = document.createElement('option');
+  option.value = name;
+  option.textContent = name;
+  const separator = editCategory.querySelector('option[disabled]');
+  editCategory.insertBefore(option, separator);
+}
+
+function addCustomCategory(name) {
+  const exists = Array.from(editCategory.options).some(
+    opt => opt.value.toLowerCase() === name.toLowerCase()
+  );
+  if (exists) {
+    editCategory.value = Array.from(editCategory.options).find(
+      opt => opt.value.toLowerCase() === name.toLowerCase()
+    ).value;
+    return;
+  }
+
+  insertCategoryOption(name);
+  editCategory.value = name;
+
+  let names = [];
+  try {
+    names = JSON.parse(localStorage.getItem(CUSTOM_CATEGORIES_KEY)) || [];
+  } catch (e) {
+    names = [];
+  }
+  names.push(name);
+  localStorage.setItem(CUSTOM_CATEGORIES_KEY, JSON.stringify(names));
+
+  showToast(`Category "${name}" added!`);
 }
 
 // MODAL EDIT FUNCTIONS
