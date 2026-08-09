@@ -224,7 +224,7 @@
               </button>
             </div>
 
-            <button id="selectModeBtn" class="btn btn-secondary" title="Select multiple bookmarks to delete">
+            <button id="selectModeBtn" class="btn btn-secondary" title="Select multiple bookmarks to move or delete">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
               <span>Select</span>
             </button>
@@ -239,6 +239,10 @@
           </label>
           <span class="review-count-badge" id="selectionCountBadge">0 selected</span>
           <div class="selection-bar-actions">
+            <button id="bulkMoveBtn" class="btn btn-primary" disabled title="Move the selected bookmarks to another category or sub-category">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/><polyline points="12 11 15 14 12 17"/></svg>
+              <span>Move Selected</span>
+            </button>
             <button id="bulkDeleteBtn" class="btn btn-danger" disabled>
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
               <span>Delete Selected</span>
@@ -304,6 +308,51 @@
         <div class="modal-footer">
           <button type="button" id="cancelModalBtn" class="btn btn-secondary">Cancel</button>
           <button type="submit" class="btn btn-primary">Save Changes</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- BULK MOVE MODAL -->
+  <div id="moveModal" class="modal-backdrop" style="display:none;">
+    <div class="modal-card glass">
+      <div class="modal-header">
+        <h3>Move Bookmarks</h3>
+        <button id="closeMoveModalBtn" class="close-btn">&times;</button>
+      </div>
+      <form id="moveForm" class="modal-form">
+        <p class="move-modal-hint" id="moveModalSubtitle">Moving 0 bookmarks.</p>
+        <div class="form-group">
+          <label for="moveCategory">Category</label>
+          <select id="moveCategory">
+            <option value="__keep__">— Keep unchanged —</option>
+            <option disabled>──────────</option>
+            <option value="Software & Dev">Software & Dev</option>
+            <option value="SEO & Marketing">SEO & Marketing</option>
+            <option value="Travel & Taxi Business">Travel & Taxi Business</option>
+            <option value="E-Commerce & Hardware">E-Commerce & Hardware</option>
+            <option value="Social & Forums">Social & Forums</option>
+            <option value="Crypto & Finance">Crypto & Finance</option>
+            <option value="Education & Research">Education & Research</option>
+            <option value="Media & Entertainment">Media & Entertainment</option>
+            <option value="Tools & Utilities">Tools & Utilities</option>
+            <option value="General & Uncategorized">General & Uncategorized</option>
+            <option disabled>──────────</option>
+            <option value="__add_new__">+ Add New Category…</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="moveFolder">Sub-category</label>
+          <select id="moveFolder">
+            <option value="__keep__">— Keep unchanged —</option>
+            <option disabled>──────────</option>
+            <option value="__clear__">(None — clear sub-category)</option>
+            <option value="__add_new__">+ New sub-category…</option>
+          </select>
+        </div>
+        <div class="modal-footer">
+          <button type="button" id="cancelMoveModalBtn" class="btn btn-secondary">Cancel</button>
+          <button type="submit" id="confirmMoveBtn" class="btn btn-primary">Move Bookmarks</button>
         </div>
       </form>
     </div>

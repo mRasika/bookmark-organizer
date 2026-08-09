@@ -65,7 +65,17 @@ const selectionBar = document.getElementById('selectionBar');
 const selectAllCheckbox = document.getElementById('selectAllCheckbox');
 const selectionCountBadge = document.getElementById('selectionCountBadge');
 const bulkDeleteBtn = document.getElementById('bulkDeleteBtn');
+const bulkMoveBtn = document.getElementById('bulkMoveBtn');
 const cancelSelectBtn = document.getElementById('cancelSelectBtn');
+
+// Bulk Move Modal Elements
+const moveModal = document.getElementById('moveModal');
+const moveForm = document.getElementById('moveForm');
+const moveModalSubtitle = document.getElementById('moveModalSubtitle');
+const moveCategory = document.getElementById('moveCategory');
+const moveFolder = document.getElementById('moveFolder');
+const closeMoveModalBtn = document.getElementById('closeMoveModalBtn');
+const cancelMoveModalBtn = document.getElementById('cancelMoveModalBtn');
 
 // Review Modal Elements
 const reviewModal = document.getElementById('reviewModal');
@@ -550,6 +560,7 @@ function updateSelectionBar() {
   const total = filteredBookmarks.length;
   selectionCountBadge.textContent = `${selectedCount} selected`;
   bulkDeleteBtn.disabled = selectedCount === 0;
+  bulkMoveBtn.disabled = selectedCount === 0;
   selectAllCheckbox.checked = total > 0 && selectedCount === total;
   selectAllCheckbox.indeterminate = selectedCount > 0 && selectedCount < total;
 }
@@ -565,6 +576,100 @@ function bulkDeleteSelected() {
     updateDashboard();
     showToast(`Deleted ${count} bookmark${count > 1 ? 's' : ''}.`, 'success');
   }
+}
+
+// ============================================================
+// BULK MOVE TO CATEGORY / SUB-CATEGORY
+// Both fields are independently optional: either one left on
+// '__keep__' is not written at all, so you can re-file
+// sub-categories without touching categories and vice versa.
+// The modal itself is the confirmation step — no extra confirm().
+// ============================================================
+function openMoveModal() {
+  const count = selectedIds.size;
+  if (count === 0) return;
+
+  moveModalSubtitle.textContent =
+    `Moving ${count} selected bookmark${count > 1 ? 's' : ''}. ` +
+    `Leave a field on "Keep unchanged" to leave it as it is.`;
+
+  refreshMoveFolderOptions();
+  moveCategory.value = '__keep__';
+  moveFolder.value = '__keep__';
+  moveModal.style.display = 'flex';
+}
+
+function closeMoveModal() {
+  moveModal.style.display = 'none';
+}
+
+// Rebuilt on every open, like refreshFolderOptions(), so sub-categories
+// created since the last move show up.
+function refreshMoveFolderOptions() {
+  const names = [...new Set(allBookmarks.map(b => b.folder).filter(Boolean))].sort();
+  const separator = '<option disabled>──────────</option>';
+
+  moveFolder.innerHTML = `
+    <option value="__keep__">— Keep unchanged —</option>
+    ${separator}
+    <option value="__clear__">(None — clear sub-category)</option>
+    <option value="__add_new__">+ New sub-category…</option>
+    ${names.length ? separator : ''}
+    ${names.map(n => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join('')}
+  `;
+}
+
+function applyBulkMove(e) {
+  e.preventDefault();
+
+  const ids = new Set(selectedIds);
+  if (ids.size === 0) return;
+
+  const catChoice = moveCategory.value;
+  const folderChoice = moveFolder.value;
+
+  // '__add_new__' still sitting in the select means the prompt was cancelled.
+  const changesCategory = catChoice !== '__keep__' && catChoice !== '__add_new__';
+  const changesFolder = folderChoice !== '__keep__' && folderChoice !== '__add_new__';
+
+  if (!changesCategory && !changesFolder) {
+    showToast('Pick a category or sub-category to move to.', 'info');
+    return;
+  }
+
+  const newFolder = folderChoice === '__clear__' ? '' : folderChoice;
+
+  let moved = 0;
+  allBookmarks.forEach(b => {
+    if (!ids.has(b.id)) return;
+    if (changesCategory) b.category = catChoice;
+    if (changesFolder) b.folder = newFolder;
+    moved++;
+  });
+
+  // A move can empty out the very category/sub-category being filtered on.
+  // Its sidebar entry then disappears, leaving a stale filter that matches
+  // nothing and no item to click back out of — so fall back to ALL.
+  if (currentCategory !== 'ALL' && !allBookmarks.some(b => b.category === currentCategory)) {
+    currentCategory = 'ALL';
+    currentSubCategory = 'ALL';
+  }
+  // Scoped to the active category, matching the sidebar's scoped sub-list:
+  // the folder may still exist elsewhere but no longer under this category.
+  if (currentSubCategory !== 'ALL' && !allBookmarks.some(b =>
+      b.folder === currentSubCategory &&
+      (currentCategory === 'ALL' || b.category === currentCategory))) {
+    currentSubCategory = 'ALL';
+  }
+
+  closeMoveModal();
+  exitSelectionMode();
+  updateDashboard();
+
+  const parts = [];
+  if (changesCategory) parts.push(`category "${catChoice}"`);
+  if (changesFolder) parts.push(newFolder ? `sub-category "${newFolder}"` : 'no sub-category');
+  showToast(`Moved ${moved} bookmark${moved > 1 ? 's' : ''} to ${parts.join(' / ')}.`, 'success');
 }
 
 // REMOVE DEAD LINKS
@@ -1202,6 +1307,48 @@ function setupEventListeners() {
 
   bulkDeleteBtn.addEventListener('click', bulkDeleteSelected);
 
+  // ---- Bulk move controls ----
+  bulkMoveBtn.addEventListener('click', openMoveModal);
+  closeMoveModalBtn.addEventListener('click', closeMoveModal);
+  cancelMoveModalBtn.addEventListener('click', closeMoveModal);
+  moveForm.addEventListener('submit', applyBulkMove);
+
+  moveCategory.addEventListener('change', () => {
+    if (moveCategory.value !== '__add_new__') return;
+    const name = prompt('New category name:');
+    if (!name || !name.trim()) {
+      moveCategory.value = '__keep__';
+      return;
+    }
+    addCustomCategory(name.trim(), moveCategory);
+  });
+
+  // Sub-categories are free text with no persistence, so a new one is just
+  // an option added to this select — it becomes real once the move applies.
+  moveFolder.addEventListener('change', () => {
+    if (moveFolder.value !== '__add_new__') return;
+    const name = prompt('New sub-category name:');
+    if (!name || !name.trim()) {
+      moveFolder.value = '__keep__';
+      return;
+    }
+
+    const trimmed = name.trim();
+    const existing = Array.from(moveFolder.options).find(
+      opt => opt.value.toLowerCase() === trimmed.toLowerCase()
+    );
+    if (existing) {
+      moveFolder.value = existing.value;
+      return;
+    }
+
+    const option = document.createElement('option');
+    option.value = trimmed;
+    option.textContent = trimmed;
+    moveFolder.appendChild(option);
+    moveFolder.value = trimmed;
+  });
+
   closeModalBtn.addEventListener('click', closeEditModal);
   cancelModalBtn.addEventListener('click', closeEditModal);
   editForm.addEventListener('submit', saveBookmarkEdit);
@@ -1220,6 +1367,10 @@ function setupEventListeners() {
 // CUSTOM CATEGORIES (persisted in localStorage)
 const CUSTOM_CATEGORIES_KEY = 'bookmarkiq_custom_categories';
 
+// Both the Edit modal and the bulk Move modal offer the category list,
+// so every helper here takes the target <select> and keeps the two in sync.
+const CATEGORY_SELECTS = () => [editCategory, moveCategory];
+
 function loadCustomCategories() {
   let names = [];
   try {
@@ -1227,35 +1378,37 @@ function loadCustomCategories() {
   } catch (e) {
     names = [];
   }
-  names.forEach(name => insertCategoryOption(name));
+  names.forEach(name => CATEGORY_SELECTS().forEach(sel => insertCategoryOption(name, sel)));
 }
 
-function insertCategoryOption(name) {
-  const exists = Array.from(editCategory.options).some(
+function findCategoryOption(name, select) {
+  return Array.from(select.options).find(
     opt => opt.value.toLowerCase() === name.toLowerCase()
   );
-  if (exists) return;
+}
+
+function insertCategoryOption(name, select) {
+  if (findCategoryOption(name, select)) return;
 
   const option = document.createElement('option');
   option.value = name;
   option.textContent = name;
-  const separator = editCategory.querySelector('option[disabled]');
-  editCategory.insertBefore(option, separator);
+  // Insert before the LAST separator so the new name lands just above
+  // "+ Add New Category…" in both selects — the Move select has an extra
+  // leading separator under "Keep unchanged", so the first one won't do.
+  const separators = select.querySelectorAll('option[disabled]');
+  select.insertBefore(option, separators[separators.length - 1]);
 }
 
-function addCustomCategory(name) {
-  const exists = Array.from(editCategory.options).some(
-    opt => opt.value.toLowerCase() === name.toLowerCase()
-  );
-  if (exists) {
-    editCategory.value = Array.from(editCategory.options).find(
-      opt => opt.value.toLowerCase() === name.toLowerCase()
-    ).value;
+function addCustomCategory(name, select = editCategory) {
+  const existing = findCategoryOption(name, select);
+  if (existing) {
+    select.value = existing.value;
     return;
   }
 
-  insertCategoryOption(name);
-  editCategory.value = name;
+  CATEGORY_SELECTS().forEach(sel => insertCategoryOption(name, sel));
+  select.value = name;
 
   let names = [];
   try {

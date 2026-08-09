@@ -985,6 +985,14 @@ input:checked + .slider:before {
   margin-top: 1rem;
 }
 
+/* Bulk move modal: count + "keep unchanged" explainer above the selects */
+.move-modal-hint {
+  font-size: 0.85rem;
+  line-height: 1.5;
+  color: var(--text-muted);
+  margin: 0;
+}
+
 /* TOAST NOTIFICATIONS */
 .toast-container {
   position: fixed;
